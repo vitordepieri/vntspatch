@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VNTS Patch</title>
+<meta name="claude:search" content="Ferramenta de patch de áudio para cultos: lista de canais da mesa de som com fonte, microfone ou DI, pedestal, entrada do stage box, phantom 48V e mix de monitor. A equipe edita os canais por seção, salva modelos por tipo de culto e copia a lista para enviar à banda. Visual escuro com dourado, parecido com um input list ou channel list de técnico de som.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b0a08;--panel:#14120e;--row:#1a1712;--line:#2a261d;--ink:#f2ede3;--mut:#9a917e;--gold:#d6a93f;--gold2:#f0c75e;--red:#ef4b4f;--ok:#3ccf7a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--row);border-radius:10px;padding:9px 14px;min-height:40px;font-weight:600}
+button:hover{border-color:#4a4232}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.gold{background:var(--gold);color:#1a1405;border-color:var(--gold)}
+.gold:hover{background:var(--gold2);border-color:var(--gold2)}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:16px max(2.5vw,16px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:baseline;gap:12px;margin-right:auto}
+.brand b{font:800 30px/1 Archivo,sans-serif;color:var(--gold);letter-spacing:.5px}
+.brand h1{margin:0;font:700 22px/1.05 Archivo,sans-serif}
+.brand span{color:var(--mut);font-size:14px}
+.views{display:flex;gap:6px}
+.views button[aria-current]{border-color:var(--gold);color:var(--gold2)}
+.views button:disabled{opacity:.5;cursor:default}
+.views small{font-weight:500;color:var(--mut)}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+</style>
+<header>
+  <div class="brand"><b>VNTS</b><h1>Patch</h1><span>Mapa de canais</span></div>
+  <nav class="views">
+    <button aria-current="page">Patch</button>
+    <button disabled title="Próxima etapa">Stage Plot <small>em breve</small></button>
+  </nav>
+  <div class="acts">
+    <button id="undo" title="Desfazer (Ctrl+Z)">Desfazer</button>
+    <button id="cpTab" title="Cola direto no Excel ou Google Sheets">Copiar tabela</button>
+    <button id="cpWa" class="gold">Copiar para a banda</button>
+  </div>
+</header>
+
+<style>
+.models{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px max(2.5vw,16px);border-bottom:1px solid var(--line);background:var(--panel)}
+.models .tab{border-radius:999px;padding:8px 16px}
+.models .tab[aria-pressed=true]{border-color:var(--gold);color:var(--gold2);background:#211b0e}
+.models .sp{flex:1}
+.models .new{border-style:dashed;color:var(--mut)}
+</style>
+<div class="models" id="models"></div>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;padding:20px max(2.5vw,16px) 40px;max-width:1700px;margin:auto}
+@media(min-width:1180px){main{grid-template-columns:minmax(0,1fr) 300px}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px}
+.meta{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;padding:16px 18px;border-bottom:1px solid var(--line)}
+.meta label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
+.meta input{background:var(--row);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:16px;min-height:42px}
+#mName{font-weight:600;width:min(320px,100%)}
+#mDesk{width:min(260px,100%)}
+#mWhen{width:160px}
+.meta .grow{flex:1}
+.danger{color:var(--red)}
+.search{width:min(220px,100%)}
+</style>
+<main>
+<section class="card" aria-label="Lista de canais">
+  <div class="meta">
+    <label>Nome do modelo<input id="mName"></label>
+    <label>Mesa e stage box<input id="mDesk"></label>
+    <label>Montagem<input id="mWhen" placeholder="Sáb 17:00"></label>
+    <label class="grow">Buscar<input id="q" class="search" placeholder="Fonte, mic, monitor…"></label>
+    <button id="dup">Duplicar modelo</button>
+    <button id="del" class="danger">Excluir</button>
+  </div>
+
+<style>
+table{width:100%;border-collapse:collapse;min-width:1080px}
+th{font:600 13px/1.2 Inter,sans-serif;color:var(--mut);text-align:left;padding:12px 6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:2px 4px;border-bottom:1px solid #201d16;vertical-align:middle}
+tr.sec td{background:#1d1910;padding:6px 8px;border-bottom:1px solid var(--line)}
+tr.sec input{font:800 14px/1 Archivo,sans-serif;color:var(--gold);letter-spacing:.6px;text-transform:uppercase;width:220px}
+tr.sec .tools{display:flex;gap:6px;justify-content:flex-end}
+tr.sec button{min-height:34px;padding:5px 10px;font-size:13px}
+td input,td select{width:100%;background:transparent;border:1px solid transparent;border-radius:8px;padding:8px 6px;font-size:15px;min-height:38px}
+td input:hover,td select:hover{border-color:var(--line)}
+td input:focus,td select:focus{background:#0f0e0b;border-color:var(--gold);outline:none}
+td input::placeholder{color:#5e5747}
+td select option{background:#14120e}
+.ch{font:800 17px/1 Archivo,sans-serif;color:var(--gold);width:52px;text-align:center;white-space:nowrap}
+.ch small{display:block;font:500 11px/1.2 Inter;color:var(--mut)}
+.cat{display:flex;align-items:center;gap:4px;width:118px}
+.dot{width:11px;height:11px;border-radius:3px;flex:none}
+.sb input{font-variant-numeric:tabular-nums;color:#c9c0ad}
+.sb.bad input{color:var(--red);border-color:var(--red)}
+.p48{width:58px;text-align:center}
+.tg{min-height:32px;padding:4px 8px;font-size:12px;border-radius:8px;background:transparent;color:#6c6454;font-weight:700}
+.tg[aria-pressed=true]{color:var(--red);border-color:#5a2224;background:#2a1314}
+.opt .tg[aria-pressed=true]{color:var(--gold2);border-color:#5a4817;background:#241d0c}
+.opt{white-space:nowrap}
+.row-acts{white-space:nowrap;text-align:right}
+.ic{min-height:34px;min-width:34px;padding:0;border-radius:8px;background:transparent;border-color:transparent;color:var(--mut);font-size:16px}
+.ic:hover{border-color:var(--line);color:var(--ink)}
+tr.hide{display:none}
+tr.drop td{border-top:2px solid var(--gold)}
+.addsec{padding:14px 18px;display:flex;gap:10px;flex-wrap:wrap}
+.addsec button{border-style:dashed;color:var(--mut)}
+.foot{display:flex;flex-wrap:wrap;gap:6px 22px;padding:14px 18px;border-top:1px solid var(--line);color:var(--mut)}
+.foot b{color:var(--ink);font:800 17px Archivo,sans-serif;margin-right:4px}
+.foot .warn b{color:var(--gold2)}
+.note{padding:0 18px 14px;color:#6c6454;font-size:13px}
+</style>
+  <div class="scroll">
+    <table id="list">
+      <thead><tr><th>Ch</th><th>Tipo</th><th>Fonte</th><th>Mic / DI</th><th>Pedestal</th><th>Stage box</th><th>48V</th><th>Monitor</th><th>Opções</th><th>Observação</th><th></th></tr></thead>
+      <tbody id="tb"></tbody>
+    </table>
+  </div>
+  <div class="addsec"><button id="addSec">+ Nova seção</button></div>
+  <div class="foot" id="foot"></div>
+  <p class="note" id="note">Modelos iniciais com dados de exemplo. Tudo fica salvo neste navegador.</p>
+</section>
+
+<style>
+aside{display:grid;gap:20px;align-content:start}
+aside .card{padding:16px 18px}
+aside h2{margin:0 0 10px;font:700 17px/1.2 Archivo,sans-serif}
+.meter{height:12px;border-radius:6px;background:#241f16;overflow:hidden;margin:10px 0 6px}
+.meter i{display:block;height:100%;background:var(--gold)}
+.meter.over i{background:var(--red)}
+.big{font:800 34px/1 Archivo,sans-serif}
+.big span{font-size:16px;color:var(--mut);font-weight:600}
+.mix{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #201d16}
+.mix input{flex:1;background:transparent;border:1px solid transparent;border-radius:8px;padding:7px 6px;font-size:15px}
+.mix input:focus{border-color:var(--gold);outline:none;background:#0f0e0b}
+.mix em{font-style:normal;color:var(--mut);font-size:13px;white-space:nowrap}
+.addmix{display:flex;gap:8px;margin-top:10px}
+.addmix input{flex:1;background:var(--row);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:16px}
+.checks{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.checks li{padding:10px 12px;border-radius:10px;background:var(--row);border-left:3px solid var(--gold);font-size:14px}
+.checks li.bad{border-color:var(--red)}
+.checks li.ok{border-color:var(--ok)}
+</style>
+<aside>
+  <div class="card">
+    <h2>Entradas usadas</h2>
+    <div class="big" id="used"></div>
+    <div class="meter" id="meter"><i></i></div>
+    <div style="color:var(--mut);font-size:13px" id="usedTxt"></div>
+  </div>
+  <div class="card">
+    <h2>Checagem antes do culto</h2>
+    <ul class="checks" id="checks"></ul>
+  </div>
+  <div class="card">
+    <h2>Mixes de monitor</h2>
+    <div id="mixes"></div>
+    <div class="addmix"><input id="newMix" placeholder="Novo mix (ex.: IEM Back)"><button id="addMix">Adicionar</button></div>
+  </div>
+</aside>
+</main>
+
+<datalist id="dlMic"></datalist>
+<datalist id="dlPed"><option>Clamp</option><option>Curto</option><option>Grande</option><option>Girafa</option><option>Reto</option><option>—</option></datalist>
+<datalist id="dlMon"></datalist>
+
+<style>
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--gold);color:#1a1405;font-weight:700;padding:12px 18px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+</style>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const KEY='vnts-patch-v1';
+const CATS={Bateria:'#ef4b4f',Baixo:'#3b82f6',Cordas:'#22c55e',Teclas:'#a855f7',Playback:'#c084fc',Vozes:'#eab308',Púlpito:'#f5f5f4',Ambiente:'#6b7280',Outro:'#a8a29e'};
+const MICS=['Shure Beta 91A','Shure Beta 52A','Shure SM57','Shure SM58','Shure Beta 58A','Shure SLXD24 / B58','Shure Headset','Sennheiser e604','Sennheiser e906','AKG C451','Behringer C-2','DI ativa (Radial J48)','DI passiva','DI estéreo','Interface (2 ch)','Linha direta'];
+const uid=()=>Math.random().toString(36).slice(2,9);
+const R=(fonte,cat,mic,ped,p48,mon,o={})=>({id:uid(),fonte,cat,mic,ped,sb:'',p48:!!p48,mon,st:!!o.st,wl:!!o.wl,obs:o.obs||''});
+
+function sample(){
+  const a={id:uid(),name:'Culto de Domingo · Banda A',desk:'Midas M32 · Stage box DL32',when:'Sáb 17:00',
+    mixes:['IEM Bat.','IEM Baixo','IEM Ministro','IEM Teclas','Wedge 1','Wedge 2','Wedge púlpito','Só STREAM','Click → todos IEM'],
+    secs:[
+      {id:uid(),name:'Bateria',rows:[R('Bumbo','Bateria','Shure Beta 91A','—',1,'IEM Bat.'),R('Caixa','Bateria','Shure SM57','Clamp',0,'IEM Bat.'),R('Chimbal','Bateria','AKG C451','Curto',1,''),R('Tom 1 / Tom 2','Bateria','Sennheiser e604','Clamp',0,''),R('Surdo','Bateria','Sennheiser e604','Clamp',0,''),R('OH L / R','Bateria','Behringer C-2','Grande',1,'',{st:1})]},
+      {id:uid(),name:'Banda',rows:[R('Baixo','Baixo','DI ativa (Radial J48)','—',1,'IEM Baixo'),R('Guitarra','Cordas','Shure SM57','Curto',0,'Wedge 2'),R('Violão','Cordas','DI passiva','—',0,'IEM Ministro'),R('Teclado L / R','Teclas','DI estéreo','—',0,'IEM Teclas',{st:1}),R('Playback / Click','Playback','Interface (2 ch)','—',0,'Click → todos IEM',{st:1})]},
+      {id:uid(),name:'Vozes',rows:[R('Ministro de louvor','Vozes','Shure SLXD24 / B58','Girafa',0,'IEM Ministro',{wl:1}),R('Back vocal 1','Vozes','Shure SM58','Reto',0,'Wedge 1'),R('Back vocal 2','Vozes','Shure SM58','Reto',0,'Wedge 1')]},
+      {id:uid(),name:'Púlpito e ambiente',rows:[R('Pregador (headset)','Púlpito','Shure Headset','—',0,'Wedge púlpito',{wl:1}),R('Púlpito / Avisos','Púlpito','Shure SLXD24 / B58','—',0,'Wedge púlpito',{wl:1}),R('Ambiente L / R','Ambiente','Behringer C-2','Grande',1,'Só STREAM',{st:1})]}
+    ]};
+  const b=JSON.parse(JSON.stringify(a));b.id=uid();b.name='Culto Jovem';b.when='Sex 18:30';
+  b.secs[2].rows.push(R('Back vocal 3','Vozes','Shure SM58','Reto',0,'Wedge 1'));
+  const c=JSON.parse(JSON.stringify(a));c.id=uid();c.name='Santa Ceia';c.when='Dom 08:00';
+  c.secs[0].rows=[R('Cajón','Bateria','Shure Beta 91A','—',0,'Wedge 2')];
+  c.secs[1].rows=c.secs[1].rows.filter(r=>r.cat!=='Cordas'||r.fonte==='Violão');
+  return {cur:a.id,models:[a,b,c],sample:true};
+}
+
+let S,hist=[],pending=null,q='';
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cur=()=>S.models.find(m=>m.id===S.cur)||S.models[0];
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const push=(snap)=>{hist.push(snap||JSON.stringify(S));if(hist.length>60)hist.shift()};
+const mut=fn=>{push();fn();S.sample=false;save();render()};
+const toast=t=>{const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),1800)};
+const sbName=i=>String.fromCharCode(65+Math.floor(i/16))+String(i%16+1).padStart(2,'0');
+
+function calc(m){
+  let ch=1,inp=0;const seen={},rows=[];
+  m.secs.forEach(s=>s.rows.forEach(r=>{
+    const n=r.st?2:1;
+    r._ch=n===2?ch+'–'+(ch+1):String(ch);
+    r._auto=n===2?sbName(inp)+'–'+sbName(inp+1).slice(1):sbName(inp);
+    ch+=n;inp+=n;rows.push(r);
+  }));
+  rows.forEach(r=>{const k=(r.sb||r._auto).trim().toUpperCase();(seen[k]=seen[k]||[]).push(r)});
+  rows.forEach(r=>r._bad=!!r.sb&&seen[(r.sb).trim().toUpperCase()].length>1);
+  return {rows,inputs:inp};
+}
+
+function renderModels(){
+  $('models').innerHTML=S.models.map(m=>`<button class="tab" data-m="${esc(m.id)}" aria-pressed="${m.id===S.cur}">${esc(m.name||'Sem nome')}</button>`).join('')+
+  `<button class="new" id="newBlank">+ Novo modelo</button>`;
+}
+
+function rowHTML(r,s){
+  const opts=Object.keys(CATS).map(c=>`<option${c===r.cat?' selected':''}>${c}</option>`).join('');
+  return `<tr data-r="${esc(r.id)}" data-s="${esc(s.id)}" draggable="true">
+  <td class="ch">${esc(r._ch.split('–')[0])}${r.st?`<small>+${esc(r._ch.split('–')[1])}</small>`:''}</td>
+  <td><div class="cat"><span class="dot" style="background:${CATS[r.cat]||CATS.Outro}"></span><select data-f="cat" aria-label="Tipo">${opts}</select></div></td>
+  <td><input data-f="fonte" value="${esc(r.fonte)}" placeholder="Fonte" aria-label="Fonte"></td>
+  <td><input data-f="mic" list="dlMic" value="${esc(r.mic)}" placeholder="Mic ou DI" aria-label="Mic ou DI"></td>
+  <td style="width:110px"><input data-f="ped" list="dlPed" value="${esc(r.ped)}" placeholder="—" aria-label="Pedestal"></td>
+  <td class="sb${r._bad?' bad':''}" style="width:104px"><input data-f="sb" value="${esc(r.sb)}" placeholder="${esc(r._auto)}" aria-label="Stage box" title="Vazio = automático (${esc(r._auto)})"></td>
+  <td class="p48"><button class="tg" data-t="p48" aria-pressed="${r.p48}" title="Phantom power">48V</button></td>
+  <td><input data-f="mon" list="dlMon" value="${esc(r.mon)}" placeholder="—" aria-label="Monitor"></td>
+  <td class="opt"><button class="tg" data-t="st" aria-pressed="${r.st}" title="Ocupa 2 canais (L/R)">Estéreo</button> <button class="tg" data-t="wl" aria-pressed="${r.wl}" title="Microfone sem fio">Sem fio</button></td>
+  <td><input data-f="obs" value="${esc(r.obs)}" placeholder="" aria-label="Observação"></td>
+  <td class="row-acts"><button class="ic" data-a="up" title="Subir" aria-label="Subir">↑</button><button class="ic" data-a="down" title="Descer" aria-label="Descer">↓</button><button class="ic" data-a="copy" title="Duplicar canal" aria-label="Duplicar canal">⧉</button><button class="ic" data-a="rm" title="Remover canal" aria-label="Remover canal">✕</button></td>
+  </tr>`;
+}
+
+function render(){
+  const m=cur();calc(m);
+  renderModels();
+  $('mName').value=m.name;$('mDesk').value=m.desk||'';$('mWhen').value=m.when||'';
+  $('tb').innerHTML=m.secs.map((s,i)=>`<tr class="sec" data-s="${esc(s.id)}"><td colspan="6"><input data-sec="name" value="${esc(s.name)}" aria-label="Nome da seção"></td>
+    <td colspan="5"><div class="tools"><button data-sa="add">+ Canal</button><button data-sa="up" ${i===0?'disabled':''} aria-label="Subir seção">↑</button><button data-sa="down" ${i===m.secs.length-1?'disabled':''} aria-label="Descer seção">↓</button><button data-sa="rm" aria-label="Remover seção">✕</button></div></td></tr>`+
+    s.rows.map(r=>rowHTML(r,s)).join('')).join('');
+  $('dlMic').innerHTML=MICS.map(x=>`<option>${esc(x)}</option>`).join('');
+  $('note').style.display=S.sample?'':'none';
+  applyFilter();renderSide();
+}
+
+function stats(){
+  const m=cur(),{rows,inputs}=calc(m);
+  const used=new Set(rows.map(r=>r.mon.trim()).filter(Boolean));
+  const iem=[...used].filter(x=>/^iem/i.test(x)).length,wed=[...used].filter(x=>/^wedge/i.test(x)).length;
+  return {m,rows,inputs,p48:rows.filter(r=>r.p48).length,wl:rows.filter(r=>r.wl).length,iem,wed,bad:rows.filter(r=>r._bad),noMic:rows.filter(r=>!r.mic.trim()),used};
+}
+
+function renderSide(){
+  const t=stats(),max=32;
+  $('foot').innerHTML=`<span><b>${t.rows.length}</b>fontes</span><span><b>${t.inputs}</b>canais</span><span><b>${t.p48}</b>com 48V</span><span><b>${t.iem}</b>IEM · <b>${t.wed}</b>wedges</span>`+(t.wl?`<span class="warn"><b>${t.wl}</b>sem fio — trocar pilhas antes do culto</span>`:'');
+  $('used').innerHTML=`${t.inputs}<span> de ${max}</span>`;
+  $('meter').classList.toggle('over',t.inputs>max);
+  $('meter').firstElementChild.style.width=Math.min(100,t.inputs/max*100)+'%';
+  $('usedTxt').textContent=t.inputs>max?`Passou ${t.inputs-max} entradas do stage box.`:`${max-t.inputs} entradas livres no stage box.`;
+  const c=[];
+  t.bad.forEach(r=>c.push(['bad',`Stage box ${r.sb} repetido (${r.fonte||'sem nome'}).`]));
+  if(t.inputs>max)c.push(['bad',`Patch com ${t.inputs} entradas, o stage box tem ${max}.`]);
+  if(t.wl)c.push(['',`Trocar pilhas: ${t.rows.filter(r=>r.wl).map(r=>r.fonte).join(', ')}.`]);
+  if(t.p48)c.push(['',`Ligar 48V em ${t.rows.filter(r=>r.p48).map(r=>r._ch).join(', ')}.`]);
+  if(t.noMic.length)c.push(['',`Sem mic definido: ${t.noMic.map(r=>r.fonte||'canal '+r._ch).join(', ')}.`]);
+  if(!c.some(x=>x[0]==='bad'))c.unshift(['ok','Nenhum conflito de entrada.']);
+  $('checks').innerHTML=c.map(([k,s])=>`<li class="${k}">${esc(s)}</li>`).join('');
+  const cnt={};t.rows.forEach(r=>{const k=r.mon.trim();if(k)cnt[k]=(cnt[k]||0)+1});
+  $('mixes').innerHTML=(t.m.mixes||[]).map((x,i)=>`<div class="mix"><input data-mix="${i}" value="${esc(x)}" aria-label="Nome do mix"><em>${cnt[x]||0} canais</em><button class="ic" data-mixrm="${i}" aria-label="Remover mix">✕</button></div>`).join('');
+  $('dlMon').innerHTML=(t.m.mixes||[]).map(x=>`<option>${esc(x)}</option>`).join('');
+}
+
+function applyFilter(){
+  const k=q.trim().toLowerCase();
+  document.querySelectorAll('#tb tr[data-r]').forEach(tr=>{
+    if(!k){tr.classList.remove('hide');return}
+    const r=find(tr.dataset.r)?.r;const txt=[r.fonte,r.mic,r.mon,r.ped,r.obs,r.cat,r.sb||r._auto].join(' ').toLowerCase();
+    tr.classList.toggle('hide',!txt.includes(k));
+  });
+}
+
+function find(id){const m=cur();for(const s of m.secs){const i=s.rows.findIndex(r=>r.id===id);if(i>-1)return{s,i,r:s.rows[i],m}}}
+
+function move(id,dir){
+  const f=find(id);if(!f)return;const {m,s,i}=f;const si=m.secs.indexOf(s);
+  const [r]=s.rows.splice(i,1);
+  if(dir<0){if(i>0)s.rows.splice(i-1,0,r);else if(si>0)m.secs[si-1].rows.push(r);else s.rows.unshift(r)}
+  else{if(i<s.rows.length)s.rows.splice(i+1,0,r);else if(si<m.secs.length-1)m.secs[si+1].rows.unshift(r);else s.rows.push(r)}
+}
+
+/* edição de campos */
+document.addEventListener('focusin',e=>{if(e.target.matches('#tb input,#mixes input,.meta input:not(#q)'))pending=JSON.stringify(S)});
+document.addEventListener('change',e=>{if(pending&&e.target.matches('input')){if(pending!==JSON.stringify(S))push(pending);pending=null}});
+$('tb').addEventListener('input',e=>{
+  const el=e.target,tr=el.closest('tr');
+  if(el.dataset.sec){cur().secs.find(s=>s.id===tr.dataset.s).name=el.value}
+  else if(el.dataset.f){const f=find(tr.dataset.r);f.r[el.dataset.f]=el.value;
+    if(el.dataset.f==='cat'){push();save();render();return}
+    if(el.dataset.f==='sb'){calc(cur());document.querySelectorAll('#tb td.sb').forEach(td=>{const r=find(td.closest('tr').dataset.r).r;td.classList.toggle('bad',r._bad)})}
+  }
+  S.sample=false;save();renderSide();
+});
+$('tb').addEventListener('keydown',e=>{
+  if(e.key!=='Enter'||!e.target.dataset.f)return;e.preventDefault();
+  const rows=[...document.querySelectorAll('#tb tr[data-r]:not(.hide)')],i=rows.indexOf(e.target.closest('tr'));
+  const nx=rows[i+(e.shiftKey?-1:1)];nx?.querySelector(`[data-f="${e.target.dataset.f}"]`)?.focus();
+});
+$('tb').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;const tr=b.closest('tr');
+  if(b.dataset.t){mut(()=>{const r=find(tr.dataset.r).r;r[b.dataset.t]=!r[b.dataset.t]})}
+  else if(b.dataset.a){const id=tr.dataset.r;mut(()=>{const f=find(id);
+    if(b.dataset.a==='up')move(id,-1);if(b.dataset.a==='down')move(id,1);
+    if(b.dataset.a==='rm')f.s.rows.splice(f.i,1);
+    if(b.dataset.a==='copy')f.s.rows.splice(f.i+1,0,{...f.r,id:uid(),sb:'',fonte:f.r.fonte+' (cópia)'});
+  });if(b.dataset.a!=='rm')document.querySelector(`#tb tr[data-r="${id}"] [data-a="${b.dataset.a}"]`)?.focus()}
+  else if(b.dataset.sa){const m=cur(),si=m.secs.findIndex(s=>s.id===tr.dataset.s),s=m.secs[si];
+    if(b.dataset.sa==='add'){const nr=R('','Outro','','',0,'');mut(()=>s.rows.push(nr));document.querySelector(`#tb tr[data-r="${nr.id}"] [data-f="fonte"]`)?.focus()}
+    if(b.dataset.sa==='up')mut(()=>m.secs.splice(si-1,0,m.secs.splice(si,1)[0]));
+    if(b.dataset.sa==='down')mut(()=>m.secs.splice(si+1,0,m.secs.splice(si,1)[0]));
+    if(b.dataset.sa==='rm'){if(s.rows.length&&b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent=`Remover ${s.rows.length} canais?`;return}mut(()=>m.secs.splice(si,1));toast('Seção removida · Desfazer com Ctrl+Z')}
+  }
+});
+
+/* arrastar linhas */
+let drag=null;
+$('tb').addEventListener('dragstart',e=>{const tr=e.target.closest?.('tr[data-r]');if(!tr||e.target.matches('input,select'))return;drag=tr.dataset.r;e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',drag)}catch(x){}});
+$('tb').addEventListener('dragover',e=>{if(!drag)return;const tr=e.target.closest('tr');if(!tr)return;e.preventDefault();document.querySelectorAll('tr.drop').forEach(x=>x.classList.remove('drop'));tr.classList.add('drop')});
+$('tb').addEventListener('drop',e=>{if(!drag)return;e.preventDefault();const tr=e.target.closest('tr');const id=drag;drag=null;if(!tr||tr.dataset.r===id)return render();
+  mut(()=>{const f=find(id);const [r]=f.s.rows.splice(f.i,1);const m=cur();
+    if(tr.dataset.r){const g=find(tr.dataset.r);g.s.rows.splice(g.i,0,r)}else{m.secs.find(s=>s.id===tr.dataset.s).rows.unshift(r)}})});
+$('tb').addEventListener('dragend',()=>{drag=null;document.querySelectorAll('tr.drop').forEach(x=>x.classList.remove('drop'))});
+
+/* modelo */
+$('mName').addEventListener('input',e=>{cur().name=e.target.value;S.sample=false;save();renderModels()});
+$('mDesk').addEventListener('input',e=>{cur().desk=e.target.value;S.sample=false;save()});
+$('mWhen').addEventListener('input',e=>{cur().when=e.target.value;S.sample=false;save()});
+$('q').addEventListener('input',e=>{q=e.target.value;applyFilter()});
+$('models').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.m){S.cur=b.dataset.m;save();render();return}
+  if(b.id==='newBlank'){const n={id:uid(),name:'Novo modelo',desk:cur().desk,when:'',mixes:[...(cur().mixes||[])],secs:[{id:uid(),name:'Bateria',rows:[]},{id:uid(),name:'Banda',rows:[]},{id:uid(),name:'Vozes',rows:[]},{id:uid(),name:'Púlpito e ambiente',rows:[]}]};
+    mut(()=>{S.models.push(n);S.cur=n.id});$('mName').select()}
+});
+$('dup').addEventListener('click',()=>{const c=JSON.parse(JSON.stringify(cur()));c.id=uid();c.name+=' (cópia)';c.secs.forEach(s=>{s.id=uid();s.rows.forEach(r=>r.id=uid())});mut(()=>{S.models.push(c);S.cur=c.id});toast('Modelo duplicado')});
+$('del').addEventListener('click',e=>{const b=e.currentTarget;
+  if(S.models.length<2){toast('Precisa ficar pelo menos um modelo');return}
+  if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent='Confirmar exclusão';setTimeout(()=>{b.dataset.armed='';b.textContent='Excluir'},3500);return}
+  b.dataset.armed='';b.textContent='Excluir';const id=S.cur;mut(()=>{S.models=S.models.filter(m=>m.id!==id);S.cur=S.models[0].id});toast('Modelo excluído · Desfazer com Ctrl+Z')});
+
+/* mixes */
+$('mixes').addEventListener('input',e=>{const i=+e.target.dataset.mix,m=cur(),old=m.mixes[i];m.mixes[i]=e.target.value;
+  m.secs.forEach(s=>s.rows.forEach(r=>{if(r.mon===old)r.mon=e.target.value}));
+  document.querySelectorAll('#tb [data-f="mon"]').forEach(x=>{const r=find(x.closest('tr').dataset.r).r;if(x.value!==r.mon)x.value=r.mon});
+  $('dlMon').innerHTML=m.mixes.map(x=>`<option>${esc(x)}</option>`).join('');save()});
+$('mixes').addEventListener('click',e=>{const b=e.target.closest('[data-mixrm]');if(b)mut(()=>cur().mixes.splice(+b.dataset.mixrm,1))});
+const addMix=()=>{const v=$('newMix').value.trim();if(!v)return;mut(()=>{(cur().mixes=cur().mixes||[]).push(v)});$('newMix').value='';$('newMix').focus()};
+$('addMix').addEventListener('click',addMix);
+$('newMix').addEventListener('keydown',e=>{if(e.key==='Enter')addMix()});
+$('addSec').addEventListener('click',()=>{const s={id:uid(),name:'Nova seção',rows:[]};mut(()=>cur().secs.push(s));document.querySelector(`#tb tr[data-s="${s.id}"] input`)?.select()});
+
+/* desfazer */
+const undo=()=>{const p=hist.pop();if(!p){toast('Nada para desfazer');return}S=JSON.parse(p);save();render()};
+$('undo').addEventListener('click',undo);
+addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.shiftKey&&!e.target.matches('input')){e.preventDefault();undo()}});
+
+/* copiar */
+const copy=async(t,msg)=>{try{await navigator.clipboard.writeText(t);toast(msg)}catch(x){toast('Não foi possível copiar aqui')}};
+$('cpWa').addEventListener('click',()=>{const t=stats(),m=t.m;
+  let s=`*VNTS · Patch — ${m.name}*\n${m.desk||''}${m.when?`\nMontagem: ${m.when}`:''}\n`;
+  m.secs.forEach(sec=>{if(!sec.rows.length)return;s+=`\n*${sec.name.toUpperCase()}*\n`;
+    sec.rows.forEach(r=>{s+=`${r._ch} · ${r.fonte}`+[r.mic,r.ped&&r.ped!=='—'?r.ped:'',r.sb||r._auto,r.p48?'48V':'',r.wl?'sem fio':'',r.mon?'→ '+r.mon:'',r.obs].filter(Boolean).map(x=>' · '+x).join('')+'\n'})});
+  s+=`\n${t.rows.length} fontes · ${t.inputs} canais · ${t.p48} com 48V`+(t.wl?`\n⚠ ${t.wl} sem fio — trocar pilhas antes do culto`:'');
+  copy(s,'Lista copiada — cole no WhatsApp')});
+$('cpTab').addEventListener('click',()=>{const t=stats();
+  const L=[['Ch','Seção','Tipo','Fonte','Mic / DI','Pedestal','Stage box','48V','Monitor','Estéreo','Sem fio','Observação']];
+  t.m.secs.forEach(s=>s.rows.forEach(r=>L.push([r._ch,s.name,r.cat,r.fonte,r.mic,r.ped,r.sb||r._auto,r.p48?'48V':'',r.mon,r.st?'Sim':'',r.wl?'Sim':'',r.obs])));
+  copy(L.map(x=>x.map(v=>String(v).replace(/\t|\n/g,' ')).join('\t')).join('\n'),'Tabela copiada — cole na planilha')});
+
+addEventListener('claude:export',e=>{const t=stats();e.detail.setRows('#list',t.m.secs.flatMap(s=>s.rows.map(r=>({Ch:r._ch,Seção:s.name,Tipo:r.cat,Fonte:r.fonte,'Mic / DI':r.mic,Pedestal:r.ped,'Stage box':r.sb||r._auto,'48V':r.p48?'Sim':'',Monitor:r.mon,Estéreo:r.st?'Sim':'','Sem fio':r.wl?'Sim':'',Observação:r.obs}))))});
+
+/* início */
+function start(d){
+  S=d&&d.models?d:null;
+  if(!S){try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}}
+  if(!S||!S.models||!S.models.length)S=sample();
+  render();
+}
+window.claude?.hot?.snapshot?.(()=>S);
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
+}
+</script>
+</body>
+</html>
